@@ -7,11 +7,15 @@
 <link rel="stylesheet" href="theme.css">
 </head>
 <body>
+<div id="welcomeRoot"></div>
 <div class="sb-backdrop" id="sb-backdrop" onclick="toggleMobileNav(false)"></div>
 <div class="app-shell">
   <aside class="sidebar" id="sidebar">
     <div class="sb-top">
-      <div class="sb-brand" onclick="go(0)" style="cursor:pointer">📊 <span class="sb-txt">XL.30</span></div>
+      <div class="sb-brand" onclick="go(0)" style="cursor:pointer">
+        <span class="sb-brand-badge">📊</span>
+        <span class="sb-txt">XL.<b>30</b></span>
+      </div>
       <button class="sb-toggle" onclick="toggleSidebar()" title="Réduire/Agrandir la barre">☰</button>
     </div>
     <div class="sb-search">
@@ -19,23 +23,27 @@
     </div>
     <nav class="sb-nav" id="nav"></nav>
     <div class="sb-foot">
-      <button class="btn" onclick="toggleTheme()" id="sb-theme-btn" style="width:100%;justify-content:center">🌓 <span class="sb-txt">Thème</span></button>
-      <div class="sb-foot-full" style="margin-top:8px">
+      <div class="sb-foot-full">
         Direction : <b>Daniel M.</b><br>
-        Assisté par Gemini, Claude &amp; ChatGPT · Tous droits réservés.
+        Assisté par Gemini, Claude &amp; ChatGPT · <b>Tous droits réservés.</b>
       </div>
     </div>
   </aside>
   <div class="main-col">
-    <header class="top">
-      <button class="mob-menu" onclick="toggleMobileNav(true)" aria-label="Menu">☰</button>
-      <div id="hud"></div>
-      <div class="hdr-right">
-        <div id="clock"></div>
-        <button class="theme-btn" id="theme-btn" onclick="toggleTheme()" title="Changer de thème">🌙</button>
+    <header>
+      <div class="top">
+        <div style="display:flex;align-items:center;gap:10px">
+          <button class="mob-menu" onclick="toggleMobileNav(true)" aria-label="Ouvrir le menu">☰</button>
+          <div><p>Parcours pratique Excel 30 jours · Du niveau débutant à la maîtrise</p></div>
+        </div>
+        <div class="hdr-right">
+          <button class="theme-btn" id="themeBtn" onclick="toggleTheme()" title="Changer de thème">☀️</button>
+          <div id="clock" aria-label="Date et heure"></div>
+        </div>
       </div>
+      <div id="hud"></div>
     </header>
-    <main id="app"></main>
+    <main id="app" aria-live="polite"></main>
     <footer class="credits-box" style="margin:18px 24px 28px">
       <b>XL.30 — Parcours Excel 30 Jours</b> · Direction du projet &amp; Ingénierie pédagogique : <b>Daniel M.</b> (conception du programme et directives pédagogiques), assisté par <b>Gemini</b> (Google), <b>Claude</b> (Anthropic) et <b>ChatGPT</b> (OpenAI) — <b>Tous droits réservés.</b>
     </footer>
@@ -49,21 +57,26 @@
 <script src="data/syntaxes.js"></script>
 <script src="data/exercices.js"></script>
 <script src="data/defi-tests.js"></script>
+<script src="data/excel-previews.js"></script>
 <script>
 'use strict';
 const STORE_KEY='xl30';
 const WEL_KEY='xl30_welcomed';
 const CUR=window.CURRICULUM||[];
 const LES=window.LESSONS||{};
+const PREV=window.EXCEL_PREVIEWS||{};
 const $=s=>document.querySelector(s);
 const $$=s=>Array.from(document.querySelectorAll(s));
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 
 let S=JSON.parse(localStorage.getItem(STORE_KEY)||'{}');
+S.name=S.name||'';
 S.day=S.day||1;
 S.tab=S.tab||0;
 S.completed=S.completed||{};
 S.unlockedUpTo=S.unlockedUpTo||1;
+S.seen=S.seen||{};
+S.errors=S.errors||[];
 S.qcm=S.qcm||{};
 S.exerciseDone=S.exerciseDone||{};
 S.exAttempts=S.exAttempts||{};
@@ -75,8 +88,9 @@ S.activeSheet=S.activeSheet||0;
 function save(){localStorage.setItem(STORE_KEY,JSON.stringify(S))}
 
 function applyTheme(){
-  document.documentElement.setAttribute('data-theme',S.theme==='light'?'light':'dark');
-  const b=$('#theme-btn');if(b)b.textContent=S.theme==='light'?'🌙':'☀️';
+  if(S.theme==='light')document.documentElement.setAttribute('data-theme','light');
+  else document.documentElement.removeAttribute('data-theme');
+  const b=$('#themeBtn');if(b)b.textContent=S.theme==='light'?'🌙':'☀️';
 }
 function toggleTheme(){S.theme=S.theme==='light'?'dark':'light';applyTheme();save()}
 applyTheme();
@@ -106,6 +120,80 @@ function renderGrid(grid){
     h+='</tr>';
   });
   return h+'</tbody></table></div>';
+}
+
+function renderExcelMockup(d){
+  const p=PREV[d];if(!p)return '';
+  const rows=p.rows||[];
+  const cols=Math.max(...rows.map(r=>r.length),3);
+  const activeAddr=p.active||'A1';
+  let activeFormula='';
+  const cellMap={};
+  rows.forEach((row,r)=>{
+    row.forEach((cell,c)=>{
+      const addr=String.fromCharCode(65+c)+(r+1);
+      const val=typeof cell==='object'?cell.v:cell;
+      const fx=typeof cell==='object'?(cell.f??cell.v):cell;
+      cellMap[addr]=fx;
+      if(addr===activeAddr)activeFormula=fx;
+    });
+  });
+  window._prevCellMap=cellMap;
+
+  let tbl='<table class="xl-grid"><thead><tr><th></th>';
+  for(let c=0;c<cols;c++)tbl+=`<th>${String.fromCharCode(65+c)}</th>`;
+  tbl+='</tr></thead><tbody>';
+  rows.forEach((row,r)=>{
+    tbl+=`<tr><td class="hdr-r">${r+1}</td>`;
+    for(let c=0;c<cols;c++){
+      const cell=row[c]||{v:''};
+      const val=typeof cell==='object'?cell.v:cell;
+      const cls=typeof cell==='object'?(cell.cls||''):'';
+      const bar=typeof cell==='object'?cell.bar:0;
+      const addr=String.fromCharCode(65+c)+(r+1);
+      const isAct=addr===activeAddr?'xl-active-cell':'';
+      const barHtml=bar?`<span class="xl-bar-fill" style="width:${Math.min(100,bar)}%"></span>`:'';
+      tbl+=`<td class="xl-clickable ${cls} ${bar?'xl-bar-cell':''} ${isAct}" data-addr="${addr}" onclick="selectPreviewCell(this,'${addr}')">${barHtml}<span style="position:relative">${esc(val)}</span></td>`;
+    }
+    tbl+='</tr>';
+  });
+  tbl+='</tbody></table>';
+
+  return `
+    <div class="xl-window">
+      <div class="xl-titlebar">
+        <div class="xl-dots"><i></i><i></i><i></i><span style="margin-left:6px">📊 ${esc(p.file)} — Aperçu Excel</span></div>
+        <span style="opacity:.88;font-size:11.5px">Enregistrement automatique : Activé</span>
+      </div>
+      <div class="xl-ribbon">
+        <span>${esc(p.ribbon)}</span>
+        <span class="muted">Clique sur une cellule pour inspecter sa formule</span>
+      </div>
+      <div class="xl-formulabar">
+        <div class="xl-namebox" id="prev-namebox">${esc(activeAddr)}</div>
+        <span class="xl-fx-lbl">fx</span>
+        <div class="xl-fx" id="prev-fx">${esc(activeFormula)}</div>
+      </div>
+      <div class="xl-wrap">${tbl}</div>
+      ${p.visual?`<div style="padding:10px 14px;border-top:1px solid var(--line);background:var(--card)">${p.visual}</div>`:''}
+      <div class="xl-statusbar">
+        <div class="xl-tabbar">
+          <span class="xl-sheet-pill">${esc(p.sheet)}</span>
+          <span>Prêt</span>
+        </div>
+        <span>${esc(p.status||'100%')}</span>
+      </div>
+    </div>
+    ${p.note?`<p class="muted" style="font-size:12.5px;margin:-6px 0 14px">💡 ${esc(p.note)}</p>`:''}
+  `;
+}
+
+function selectPreviewCell(td,addr){
+  $$('.xl-window .xl-active-cell').forEach(el=>el.classList.remove('xl-active-cell'));
+  td.classList.add('xl-active-cell');
+  const nb=$('#prev-namebox'),fx=$('#prev-fx');
+  if(nb)nb.textContent=addr;
+  if(fx)fx.textContent=(window._prevCellMap&&window._prevCellMap[addr]!==undefined)?window._prevCellMap[addr]:'';
 }
 
 function evalMatch(got,exp){
@@ -139,6 +227,7 @@ const NAV_ITEMS=[
   ['📘','Carnet syntaxes',5],
   ['🧮','Labo Excel',7],
   ['🏅','Récompenses',6],
+  ['📊','Ma progression',9],
   ['❓','Aide ?',8]
 ];
 
@@ -158,34 +247,59 @@ function go(tab,day){
   nav();
   toggleMobileNav(false);
   if(window.speechSynthesis)window.speechSynthesis.cancel();
-  const views=[home,lesson,exercises,defi,weeklyEval,syntaxBook,()=>window._rewardsView&&window._rewardsView(),lab,helpPage];
+  const views=[home,lesson,exercises,defi,weeklyEval,syntaxBook,()=>window._rewardsView&&window._rewardsView(),lab,helpPage,progressView];
   (views[tab]||home)(S.day);
+}
+
+function editLearnerName(){
+  const n=prompt('Quel est ton prénom ou nom d’apprenant ?',S.name||'');
+  if(n!==null&&n.trim()){S.name=n.trim();save();if(S.tab===0)home();}
 }
 
 function home(){
   const doneCount=Object.keys(S.completed).length;
   const pct=Math.round(doneCount/30*100);
+  let exOk=0,qOk=0,defiOk=0;
+  for(let d=1;d<=30;d++){
+    const L=LES[d]||{};
+    exOk+=(L.ex||[]).filter((_,i)=>S.exerciseDone[d]?.[i]).length;
+    qOk+=(L.qcm||[]).filter((q,i)=>S.qcm[d]?.[i]===q.a).length;
+    if(S.challengeDone[d])defiOk++;
+  }
   const weeks=[
     {w:1,title:'Semaine 1 · Fondations & Premiers Calculs (Jours 1–7)',days:[1,2,3,4,5,6,7]},
     {w:2,title:'Semaine 2 · Données, Contrôles & Recherches (Jours 8–15)',days:[8,9,10,11,12,13,14,15]},
     {w:3,title:'Semaine 3 · TCD, Graphiques & Simulations (Jours 16–22)',days:[16,17,18,19,20,21,22]},
     {w:4,title:'Semaine 4 · Power Query, Dashboards & Macros (Jours 23–30)',days:[23,24,25,26,27,28,29,30]}
   ];
+  const hello=S.name?`Bon retour, ${esc(S.name)} !`:'Maîtrise Excel de A à Z en 30 jours';
   $('#app').innerHTML=`
     <div class="hero">
-      <div class="tag">PARCOURS EXCEL 30 JOURS</div>
-      <h1>Maîtrise Excel de A à Z en 30 jours</h1>
-      <p class="muted">30 leçons pratiques, 120 QCM exigeants, 120 exercices de formules vérifiés en direct, défis quotidiens et tableau de bord interactif.</p>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+        <div class="tag">PARCOURS EXCEL 30 JOURS</div>
+        <button class="pill" onclick="editLearnerName()" title="Modifier ton nom">👤 ${esc(S.name||'Apprenant')} ✎</button>
+      </div>
+      <h1 style="margin-top:8px">${hello}</h1>
+      <p class="muted">30 leçons illustrées avec aperçu Excel réel, 120 QCM exigeants, 120 exercices de formules vérifiés en direct et défis quotidiens.</p>
       <div style="margin:14px 0">${progressBar(doneCount,30)}<small class="muted">${doneCount}/30 journées validées (${pct}%)</small></div>
       <div class="actions">
         <button class="btn primary" onclick="go(1,${S.day})">📖 Continuer le Jour ${S.day}</button>
-        <button class="btn" onclick="go(7)">🧮 Ouvrir le Labo Excel</button>
+        <button class="btn" onclick="go(7)">🧮 Labo Excel</button>
         <button class="btn" onclick="go(5)">📘 Carnet de syntaxes</button>
       </div>
     </div>
+
+    <div class="grid" style="margin-top:16px">
+      <div class="card"><div class="tag">JOURNÉES</div><div class="stat">${doneCount}/30</div><p class="muted" style="margin:0">Progression globale</p></div>
+      <div class="card"><div class="tag">QCM RÉUSSIS</div><div class="stat">${qOk}/120</div><p class="muted" style="margin:0">Questions de maîtrise</p></div>
+      <div class="card"><div class="tag">EXERCICES</div><div class="stat">${exOk}/120</div><p class="muted" style="margin:0">Formules vérifiées</p></div>
+      <div class="card"><div class="tag">DÉFIS BADGES</div><div class="stat">${defiOk}/30</div><p class="muted" style="margin:0">Badges de leçon</p></div>
+    </div>
+
     <div class="credits-box" style="margin-top:16px">
       <b>À propos de la plateforme XL.30 :</b> Programme conçu et dirigé par <b>Daniel M.</b> (ingénierie pédagogique et directives), assisté par <b>Gemini</b> (Google), <b>Claude</b> (Anthropic) et <b>ChatGPT</b> (OpenAI). <b>Tous droits réservés.</b>
     </div>
+
     ${weeks.map(wk=>`
       <div class="week">
         <div class="week-hdr">
@@ -232,7 +346,7 @@ function exportLessonPDF(){window.print()}
 
 function lesson(d=S.day){
   if(!isUnlocked(d)){openJumpTest(d);return;}
-  S.day=d;save();
+  S.day=d;S.seen[d]=1;save();
   const L=LES[d],C=CUR[d-1]||['Jour '+d,''];
   if(!L){$('#app').innerHTML='<p>Leçon introuvable.</p>';return;}
   const ans=S.qcm[d]||{};
@@ -248,14 +362,14 @@ function lesson(d=S.day){
       const canTest=firstLine.startsWith('=');
       return `<div class="ex-run-wrap"><pre>${code}</pre>${canTest?`<button class="ex-try-btn" onclick="tryFormulaInline(this,'${esc(firstLine).replace(/'/g,"&#39;")}')">▶ Tester</button><div class="ex-term" style="display:none"></div>`:''}</div>`;
     });
-    return `<section class="card lesson-text"><h2>${esc(title)}</h2>${enriched}</section>`;
+    return `<section class="card lesson-text" style="margin-bottom:14px"><h2 style="margin-top:0">${esc(title)}</h2>${enriched}</section>`;
   }).join('');
 
   $('#app').innerHTML=`
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:14px">
       <div>
         <div class="tag">JOUR ${d} / 30</div>
-        <h1 style="margin:4px 0">${esc(C[0])}</h1>
+        <h1 style="margin:6px 0 4px">${esc(C[0])}</h1>
         <p class="muted" style="margin:0">${esc(L.obj)}</p>
       </div>
       <div class="actions">
@@ -267,20 +381,26 @@ function lesson(d=S.day){
 
     <div class="speech-bar">
       <span>🎯 <b>Mini-projet du jour :</b> ${esc(C[1])}</span>
-      <span class="muted">QCM : ${good}/${qcmTotal} (${qcmPct}%) · Exercices : ${exDoneCount}/4</span>
+      <span class="muted">QCM : <b>${good}/${qcmTotal}</b> (${qcmPct}%) · Exercices : <b>${exDoneCount}/4</b></span>
     </div>
+
+    ${renderExcelMockup(d)}
 
     ${secHtml}
 
-    <section class="card">
-      <h3>⚠️ Erreur fréquente à éviter</h3>
-      <p>${esc(L.err)}</p>
-      <h3>💡 À retenir</h3>
-      <p>${esc(L.res)}</p>
+    <section class="card" style="margin-bottom:14px">
+      <div class="callout-err">
+        <b>⚠️ Erreur fréquente à éviter</b>
+        <p style="margin:4px 0 0">${esc(L.err)}</p>
+      </div>
+      <div class="callout-tip">
+        <b>💡 À retenir</b>
+        <p style="margin:4px 0 0">${esc(L.res)}</p>
+      </div>
     </section>
 
     <section class="card">
-      <h2>🧠 QCM de compréhension (${good}/${qcmTotal})</h2>
+      <h2 style="margin-top:0">🧠 QCM de compréhension (${good}/${qcmTotal})</h2>
       <p class="muted">Score minimum requis : 75 % pour valider la journée.</p>
       ${(L.qcm||[]).map((q,i)=>{
         const picked=ans[i];
@@ -342,6 +462,7 @@ function checkEx(d,i){
   }else{
     S.exAttempts[d]=S.exAttempts[d]||{};
     S.exAttempts[d][i]=(S.exAttempts[d][i]||0)+1;
+    S.errors.unshift({at:`Jour ${d} · ${L.ex[i].n}`,message:`Formule : ${val}\n${r.msg}`});if(S.errors.length>30)S.errors.length=30;
     save();
     fb.className='feedback bad';
     fb.innerHTML=`❌ ${esc(r.msg)} <small>(Essai échoué ${S.exAttempts[d][i]}/3 avant déblocage de la solution)</small>`;
@@ -371,7 +492,7 @@ function exercises(d=S.day){
       const ok=!!S.exerciseDone[d]?.[i];
       const att=S.exAttempts[d]?.[i]||0;
       const unlockedSol=att>=3||ok;
-      return `<section class="card">
+      return `<section class="card" style="margin-bottom:14px">
         <div style="display:flex;justify-content:space-between;align-items:center">
           <span class="lvl">${esc(ex.n)}</span>
           <span>${ok?'<span class="chk ok">✅ Validé</span>':`<span class="muted">Essais : ${att}/3</span>`}</span>
@@ -404,13 +525,13 @@ function defi(d=S.day){
         <button class="btn primary" onclick="completeDay(${d})">🏁 Valider le Jour ${d}</button>
       </div>
     </div>
-    <section class="card">
-      <h3>🎯 Défi pratique dans Excel</h3>
-      <p>${esc(L.defi)}</p>
+    <section class="card" style="margin-bottom:14px">
+      <h3 style="margin-top:0">🎯 Défi pratique dans Excel</h3>
+      <p style="margin-bottom:0">${esc(L.defi)}</p>
     </section>
     <section class="card">
       <div style="display:flex;justify-content:space-between;align-items:center">
-        <h3>🧪 Défi formule vérifié (pour débloquer le badge)</h3>
+        <h3 style="margin:0">🧪 Défi formule vérifié (pour débloquer le badge)</h3>
         ${ok?'<span class="chk ok">🏅 Badge débloqué</span>':''}
       </div>
       <p class="stmt">${esc(L.defiP)}</p>
@@ -436,6 +557,7 @@ function checkDefi(d){
     fb.className='feedback ok';
     fb.innerHTML=`✅ ${esc(r.msg)} — Badge <b>🏅 Défi · ${esc(CUR[d-1][0])}</b> obtenu !`;
   }else{
+    S.errors.unshift({at:`Défi · Jour ${d}`,message:`Formule : ${val}\n${r.msg}`});if(S.errors.length>30)S.errors.length=30;save();
     fb.className='feedback bad';
     fb.innerHTML='❌ '+esc(r.msg);
   }
@@ -479,17 +601,17 @@ function openJumpTest(targetDay){
     </div>
     <div style="margin-top:16px">
       ${poolQcm.map((item,idx)=>`
-        <section class="card">
+        <section class="card" style="margin-bottom:12px">
           <div class="tag">JOUR ${item.d}</div>
-          <b>${idx+1}. ${esc(item.q.q)}</b>
+          <b style="display:block;margin-top:6px">${idx+1}. ${esc(item.q.q)}</b>
           <div style="margin-top:8px">
-            ${item.q.o.map((opt,j)=>`<label class="qopt" style="display:block"><input type="radio" name="jq_${idx}" value="${j}"> ${esc(opt)}</label>`).join('')}
+            ${item.q.o.map((opt,j)=>`<label class="qopt"><input type="radio" name="jq_${idx}" value="${j}"> ${esc(opt)}</label>`).join('')}
           </div>
         </section>
       `).join('')}
       ${codeDays.map((d,idx)=>{
         const ex=LES[d].ex[LES[d].ex.length-1];
-        return `<section class="card">
+        return `<section class="card" style="margin-bottom:12px">
           <div class="tag">DÉFI FORMULE · JOUR ${d}</div>
           <p class="stmt">${esc(ex.p)}</p>
           ${renderGrid(ex.grid)}
@@ -570,8 +692,8 @@ function renderWeekEval(w){
     ${qs.map((item,idx)=>`
       <div style="margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:10px">
         <div class="tag">JOUR ${item.d}</div>
-        <b>${idx+1}. ${esc(item.q.q)}</b>
-        <div style="margin-top:8px">${item.q.o.map((opt,j)=>`<label class="qopt" style="display:block"><input type="radio" name="wq_${idx}" value="${j}"> ${esc(opt)}</label>`).join('')}</div>
+        <b style="display:block;margin-top:6px">${idx+1}. ${esc(item.q.q)}</b>
+        <div style="margin-top:8px">${item.q.o.map((opt,j)=>`<label class="qopt"><input type="radio" name="wq_${idx}" value="${j}"> ${esc(opt)}</label>`).join('')}</div>
       </div>
     `).join('')}
     ${codes.map((d,idx)=>{
@@ -583,7 +705,7 @@ function renderWeekEval(w){
         <input class="formula-input" id="wcode_${idx}" value="=" placeholder="Tape ta formule...">
       </div>`;
     }).join('')}
-    <button class="btn primary" onclick="submitWeekEval()">Valider l'évaluation</button>
+    <button class="btn primary" onclick="submitWeekEval()">✔ Valider l'évaluation</button>
     <div id="weval-fb" style="margin-top:12px"></div>
     </section>
   `;
@@ -615,28 +737,50 @@ function submitWeekEval(){
   }
 }
 
-function syntaxBook(cat='Toutes'){
+let _synFilterCat='Toutes', _synSearch='';
+function copyText(btn,txt){
+  if(navigator.clipboard)navigator.clipboard.writeText(txt);
+  const old=btn.textContent;btn.textContent='✓ Copié';setTimeout(()=>btn.textContent=old,1200);
+}
+function syntaxBook(cat=_synFilterCat){
+  _synFilterCat=cat;
   const list=window.SYNTAXES||[];
   const cats=['Toutes',...new Set(list.map(x=>x.cat))];
-  const filtered=cat==='Toutes'?list:list.filter(x=>x.cat===cat);
+  const q=_synSearch.trim().toLowerCase();
+  const filtered=list.filter(x=>(cat==='Toutes'||x.cat===cat)&&(!q||(x.name+' '+x.code+' '+x.desc+' '+x.cat).toLowerCase().includes(q)));
   $('#app').innerHTML=`
-    <h1>📘 Carnet de syntaxes Excel (Jours 1 → 30)</h1>
-    <p class="muted">Répertoire ordonné de toutes les formules, fonctions FR/EN et raccourcis du parcours.</p>
-    <div class="actions" style="margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px;margin-bottom:12px">
+      <div>
+        <h1>📘 Carnet de syntaxes Excel (Jours 1 → 30)</h1>
+        <p class="muted" style="margin:0">Répertoire ordonné de toutes les formules, fonctions FR/EN et raccourcis du parcours (${filtered.length} fiches).</p>
+      </div>
+      <input type="search" class="formula-input" style="max-width:290px;margin:0" placeholder="Filtrer une fonction (ex. RECHERCHEV, SI)..." value="${esc(_synSearch)}" oninput="_synSearch=this.value;syntaxBook(_synFilterCat)">
+    </div>
+    <div class="actions" style="margin-bottom:16px">
       ${cats.map(c=>`<button class="pill ${c===cat?'on':''}" onclick="syntaxBook('${esc(c)}')">${esc(c)}</button>`).join('')}
     </div>
     <div class="grid">
-      ${filtered.map(x=>`
-        <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center">
-            <span class="tag">JOUR ${x.d} · ${esc(x.cat)}</span>
-            <button class="btn" style="padding:4px 8px;font-size:12px" onclick="go(1,${x.d})">Leçon →</button>
+      ${filtered.map(x=>{
+        const firstLine=x.code.trim().split('\n')[0].split("'")[0].trim();
+        const testable=firstLine.startsWith('=');
+        return `<div class="card syn-card">
+          <div>
+            <div class="syn-head">
+              <span class="tag">JOUR ${x.d} · ${esc(x.cat)}</span>
+              <button class="copy-btn" onclick="copyText(this,'${esc(x.code).replace(/'/g,"&#39;").replace(/\n/g,'\\n')}')">📋 Copier</button>
+            </div>
+            <h3 style="margin:10px 0 6px">${esc(x.name)}</h3>
+            <div class="ex-run-wrap">
+              <pre>${esc(x.code)}</pre>
+              ${testable?`<button class="ex-try-btn" onclick="tryFormulaInline(this,'${esc(firstLine).replace(/'/g,"&#39;")}')">▶ Tester</button><div class="ex-term" style="display:none"></div>`:''}
+            </div>
           </div>
-          <h3 style="margin:8px 0 6px">${esc(x.name)}</h3>
-          <pre>${esc(x.code)}</pre>
-          <p class="muted" style="margin:8px 0 0;font-size:13px">${esc(x.desc)}</p>
-        </div>
-      `).join('')}
+          <div>
+            <p class="muted" style="margin:8px 0 10px;font-size:13px">${esc(x.desc)}</p>
+            <button class="btn" style="padding:5px 10px;font-size:12px" onclick="go(1,${x.d})">📖 Voir Jour ${x.d} →</button>
+          </div>
+        </div>`;
+      }).join('')}
     </div>
   `;
 }
@@ -644,22 +788,6 @@ function syntaxBook(cat='Toutes'){
 function lab(){
   const sh=S.sheets[S.activeSheet]||S.sheets[0];
   const rows=10,cols=6;
-  const gridArr=[];
-  for(let r=0;r<rows;r++){
-    const row=[];
-    for(let c=0;c<cols;c++){
-      const addr=String.fromCharCode(65+c)+(r+1);
-      const raw=sh.cells[addr]??'';
-      if(typeof raw==='string'&&raw.startsWith('=')){
-        try{row.push(window.ExcelEngine.evalFormula(raw,gridArr.concat([row])));}
-        catch(e){row.push('#ERR!')}
-      }else{
-        row.push(raw!==''&&!isNaN(Number(raw))?Number(raw):raw);
-      }
-    }
-    gridArr.push(row);
-  }
-  // Second pass with full grid so forward references also resolve
   const finalGrid=Array.from({length:rows},()=>Array(cols).fill(''));
   for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
     const addr=String.fromCharCode(65+c)+(r+1);
@@ -685,12 +813,18 @@ function lab(){
       ${S.sheets.map((s,idx)=>`<button class="filetab ${idx===S.activeSheet?'on':''}" onclick="S.activeSheet=${idx};save();lab()">${esc(s.name)}</button>`).join('')}
       <button class="btn" onclick="addLabSheet()">+ Feuille</button>
       <button class="btn" onclick="exportLabCSV()">⬇️ Export CSV</button>
+      <button class="btn" onclick="clearLabSheet()">🧹 Vider</button>
     </div>
-    <div class="card">
-      <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
-        <span class="tag" id="lab-addr">${sel}</span>
-        <input class="formula-input" style="margin:0;flex:1" id="lab-fx" value="${esc(selRaw)}" placeholder="Valeur ou formule (=...)" onkeydown="if(event.key==='Enter')applyLabCell()">
-        <button class="btn primary" onclick="applyLabCell()">✓ Valider</button>
+    <div class="xl-window">
+      <div class="xl-titlebar">
+        <div class="xl-dots"><i></i><i></i><i></i><span style="margin-left:6px">📊 Labo_XL30.xlsx — ${esc(sh.name)}</span></div>
+        <span style="font-size:11.5px;opacity:.9">Moteur Excel FR/EN actif</span>
+      </div>
+      <div class="xl-formulabar">
+        <div class="xl-namebox">${sel}</div>
+        <span class="xl-fx-lbl">fx</span>
+        <input class="xl-fx" style="border:1px solid var(--mint)" id="lab-fx" value="${esc(selRaw)}" placeholder="Valeur ou formule (=...)" onkeydown="if(event.key==='Enter')applyLabCell()">
+        <button class="btn primary" style="padding:5px 12px" onclick="applyLabCell()">✓ Valider</button>
       </div>
       <div class="xl-wrap">
         <table class="xl-grid">
@@ -698,10 +832,14 @@ function lab(){
           <tbody>
             ${Array.from({length:rows},(_,r)=>`<tr><td class="hdr-r">${r+1}</td>${Array.from({length:cols},(_,c)=>{
               const addr=String.fromCharCode(65+c)+(r+1);
-              return `<td class="${addr===sel?'sel':''}" style="cursor:pointer" onclick="window._labSel='${addr}';lab()">${esc(finalGrid[r][c])}</td>`;
+              return `<td class="xl-clickable ${addr===sel?'xl-active-cell':''}" onclick="window._labSel='${addr}';lab()">${esc(finalGrid[r][c])}</td>`;
             }).join('')}</tr>`).join('')}
           </tbody>
         </table>
+      </div>
+      <div class="xl-statusbar">
+        <span>Cellule active : <b>${sel}</b></span>
+        <span>${S.sheets.length} feuille(s)</span>
       </div>
     </div>
   `;
@@ -715,6 +853,10 @@ function applyLabCell(){
   save();
   if(v.startsWith('=')&&window.onLabEval)window.onLabEval();
   lab();
+}
+
+function clearLabSheet(){
+  if(confirm('Vider toutes les cellules de cette feuille ?')){S.sheets[S.activeSheet].cells={};save();lab();}
 }
 
 function addLabSheet(){
@@ -740,15 +882,219 @@ function exportLabCSV(){
   a.click();
 }
 
+
+function dayMasteryPct(d){
+  if(S.completed[d])return 100;
+  const L=LES[d]||{};
+  let pts=S.seen[d]?20:0;
+  const qs=L.qcm||[];
+  if(qs.length){
+    let qg=0;qs.forEach((q,i)=>{if(S.qcm[d]?.[i]===q.a)qg++;});
+    pts+=Math.round(qg/qs.length*30);
+  }
+  const exs=L.ex||[];
+  if(exs.length){
+    let eg=exs.filter((_,i)=>S.exerciseDone[d]?.[i]).length;
+    pts+=Math.round(eg/exs.length*40);
+  }
+  if(S.challengeDone[d])pts+=10;
+  return Math.min(100,pts);
+}
+
+function renderProgressLineChart(){
+  const W=740,H=200,padL=42,padR=18,padT=18,padB=30;
+  const cw=W-padL-padR, ch=H-padT-padB;
+  const pts=[];
+  for(let d=1;d<=30;d++){
+    const v=dayMasteryPct(d);
+    const x=padL+(d-1)/29*cw;
+    const y=padT+(1-v/100)*ch;
+    pts.push({d,v,x:Math.round(x*10)/10,y:Math.round(y*10)/10});
+  }
+  const lineStr=pts.map(p=>`${p.x},${p.y}`).join(' ');
+  const areaStr=`${pts[0].x},${padT+ch} ${lineStr} ${pts[pts.length-1].x},${padT+ch}`;
+  const gridLines=[0,25,50,75,100].map(pct=>{
+    const y=Math.round((padT+(1-pct/100)*ch)*10)/10;
+    return `<line x1="${padL}" y1="${y}" x2="${W-padR}" y2="${y}" stroke="var(--line)" stroke-dasharray="4 4"/>
+            <text x="${padL-8}" y="${y+4}" text-anchor="end" font-size="10.5" fill="var(--muted)">${pct}%</text>`;
+  }).join('');
+  const xTicks=[1,5,10,15,20,25,30].map(d=>{
+    const x=Math.round((padL+(d-1)/29*cw)*10)/10;
+    return `<text x="${x}" y="${H-8}" text-anchor="middle" font-size="10.5" fill="var(--muted)">J${d}</text>`;
+  }).join('');
+  const dots=pts.map(p=>{
+    const title=CUR[p.d-1]?CUR[p.d-1][0]:'Jour '+p.d;
+    const col=p.v>=75?'var(--mint)':p.v>0?'var(--gold)':'var(--muted)';
+    return `<circle class="chart-pt" cx="${p.x}" cy="${p.y}" r="4.2" fill="${col}" stroke="var(--panel)" stroke-width="1.5" onclick="go(1,${p.d})"><title>Jour ${p.d} (${title}) : ${p.v}%</title></circle>`;
+  }).join('');
+  return `
+    <div class="chart-wrap">
+      <svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Graphique en ligne brisée de la progression sur 30 jours">
+        <defs>
+          <linearGradient id="xlGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--mint)" stop-opacity="0.32"/>
+            <stop offset="100%" stop-color="var(--mint)" stop-opacity="0.02"/>
+          </linearGradient>
+        </defs>
+        ${gridLines}
+        ${xTicks}
+        <polygon points="${areaStr}" fill="url(#xlGrad)"/>
+        <polyline points="${lineStr}" fill="none" stroke="var(--mint)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+        ${dots}
+      </svg>
+    </div>
+  `;
+}
+
+function renderActivityLineChart(){
+  const W=740,H=165,padL=42,padR=18,padT=18,padB=28;
+  const cw=W-padL-padR, ch=H-padT-padB;
+  const days=(S.game&&S.game.days)||{};
+  const arr=[];
+  for(let i=13;i>=0;i--){
+    const dt=new Date();dt.setDate(dt.getDate()-i);
+    const k=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
+    const lbl=String(dt.getDate()).padStart(2,'0')+'/'+String(dt.getMonth()+1).padStart(2,'0');
+    arr.push({k,lbl,n:(days[k]&&days[k].n)||0});
+  }
+  const maxN=Math.max(5,...arr.map(a=>a.n));
+  const pts=arr.map((a,idx)=>{
+    const x=Math.round((padL+idx/13*cw)*10)/10;
+    const y=Math.round((padT+(1-a.n/maxN)*ch)*10)/10;
+    return {...a,x,y};
+  });
+  const lineStr=pts.map(p=>`${p.x},${p.y}`).join(' ');
+  const grid=[0,Math.ceil(maxN/2),maxN].map(v=>{
+    const y=Math.round((padT+(1-v/maxN)*ch)*10)/10;
+    return `<line x1="${padL}" y1="${y}" x2="${W-padR}" y2="${y}" stroke="var(--line)" stroke-dasharray="4 4"/>
+            <text x="${padL-8}" y="${y+4}" text-anchor="end" font-size="10.5" fill="var(--muted)">${v}</text>`;
+  }).join('');
+  return `
+    <div class="chart-wrap">
+      <svg class="chart-svg" style="height:170px" viewBox="0 0 ${W} ${H}" role="img" aria-label="Activité des 14 derniers jours">
+        ${grid}
+        ${pts.map((p,i)=>i%2===0||i===13?`<text x="${p.x}" y="${H-7}" text-anchor="middle" font-size="10" fill="var(--muted)">${p.lbl}</text>`:'').join('')}
+        <polyline points="${lineStr}" fill="none" stroke="var(--gold)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+        ${pts.map(p=>`<circle class="chart-pt" cx="${p.x}" cy="${p.y}" r="4" fill="${p.n>0?'var(--gold)':'var(--muted)'}" stroke="var(--panel)" stroke-width="1.5"><title>${p.lbl} : ${p.n} action(s) validée(s)</title></circle>`).join('')}
+      </svg>
+    </div>
+  `;
+}
+
+function progressView(){
+  const done=Object.keys(S.completed).filter(k=>S.completed[k]).length;
+  const seen=Object.keys(S.seen).filter(k=>S.seen[k]).length;
+  let right=0,total=0,exDone=0,defiDone=0;
+  for(let d=1;d<=30;d++){
+    const L=LES[d]||{};
+    (L.qcm||[]).forEach((q,i)=>{
+      if(S.qcm[d]?.[i]!==undefined){total++;if(S.qcm[d][i]===q.a)right++;}
+    });
+    exDone+=(L.ex||[]).filter((_,i)=>S.exerciseDone[d]?.[i]).length;
+    if(S.challengeDone[d])defiDone++;
+  }
+  $('#app').innerHTML=`
+    <h1>📊 Ma progression</h1>
+    <p class="muted">Suivi détaillé de ton parcours XL.30, graphique d'évolution et sauvegarde portable d'un navigateur à un autre.</p>
+
+    <div class="grid">
+      <div class="card"><div class="tag">JOURNÉES VALIDÉES</div><div class="stat">${done}/30</div>${progressBar(done,30)}</div>
+      <div class="card"><div class="tag">LEÇONS CONSULTÉES</div><div class="stat">${seen}/30</div>${progressBar(seen,30)}</div>
+      <div class="card"><div class="tag">QCM RÉUSSIS</div><div class="stat">${right}/${total||120}</div><p class="muted" style="margin:0">${total} réponses enregistrées</p></div>
+      <div class="card"><div class="tag">EXERCICES &amp; DÉFIS</div><div class="stat">${exDone}/120</div><p class="muted" style="margin:0">${defiDone}/30 défis badges obtenus</p></div>
+    </div>
+
+    <section class="card" style="margin-top:16px">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+        <h2 style="margin:0">📈 Courbe de maîtrise (Jours 1 → 30)</h2>
+        <span class="muted" style="font-size:12px">Clique sur un point pour ouvrir la journée</span>
+      </div>
+      ${renderProgressLineChart()}
+    </section>
+
+    <section class="card" style="margin-top:16px">
+      <h2 style="margin:0">⚡ Rythme quotidien (14 derniers jours)</h2>
+      <p class="muted" style="font-size:12.5px;margin:4px 0 0">Nombre d'actions validées (QCM, exercices, leçons, défis) chaque jour.</p>
+      ${renderActivityLineChart()}
+    </section>
+
+    <section class="card" style="margin-top:16px">
+      <h2 style="margin-top:0">💾 Sauvegarde &amp; Transfert entre navigateurs</h2>
+      <p class="muted">Exporte ta progression en fichier <code>.json</code> pour la transférer vers un autre navigateur ou appareil, ou réinitialise ton parcours.</p>
+      <div class="actions">
+        <button class="btn primary" onclick="exportProgress()">⬇️ Exporter ma progression</button>
+        <button class="btn" onclick="$('#importProgress').click()">⬆️ Importer une sauvegarde</button>
+        <input id="importProgress" type="file" accept=".json,application/json" hidden onchange="importProgress(this)">
+        <button class="btn danger" onclick="resetProgress()">🗑️ Supprimer / Réinitialiser</button>
+      </div>
+    </section>
+
+    <h2>Détail par journée</h2>
+    <div class="grid">
+      ${CUR.map((c,i)=>{
+        const d=i+1,unl=isUnlocked(d),p=dayMasteryPct(d);
+        return `<div class="card day ${S.completed[d]?'done':''} ${unl?'':'locked'}" onclick="go(1,${d})">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span class="num">${S.completed[d]?'✅':unl?'📘':'🔒'} Jour ${d}</span>
+            <span class="tag">${p}%</span>
+          </div>
+          <b>${esc(c[0])}</b>
+          <div style="margin-top:8px">${progressBar(p,100)}</div>
+        </div>`;
+      }).join('')}
+    </div>
+
+    <h2>Carnet d'erreurs récentes</h2>
+    ${S.errors.length?S.errors.slice(0,15).map(e=>`<details class="card" style="margin-bottom:8px;padding:10px 14px"><summary style="cursor:pointer;font-weight:600">${esc(e.at||'Erreur')}</summary><pre style="margin-top:8px">${esc(e.message)}</pre></details>`).join(''):'<div class="card muted">Aucune erreur enregistrée pour le moment.</div>'}
+  `;
+}
+
+function exportProgress(){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:'application/json'}));
+  a.download='excel-30-jours-progression.json';
+  a.click();
+}
+
+function importProgress(input){
+  const f=input.files&&input.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{
+    try{
+      const data=JSON.parse(r.result);
+      if(!data||typeof data!=='object'||!data.completed||!data.qcm)throw new Error('Format de sauvegarde XL.30 non reconnu.');
+      if(!confirm('Remplacer ta progression actuelle par cette sauvegarde ?'))return;
+      S=Object.assign(S,data);
+      save();
+      applyTheme();
+      if(window._hud)window._hud();
+      alert('✅ Progression importée avec succès !');
+      progressView();
+    }catch(e){
+      alert('❌ Import impossible : '+e.message);
+    }
+  };
+  r.readAsText(f);
+  input.value='';
+}
+
+function resetProgress(){
+  if(!confirm('Supprimer définitivement toute ta progression XL.30 sur ce navigateur ?'))return;
+  localStorage.removeItem(STORE_KEY);
+  sessionStorage.removeItem(WEL_KEY);
+  location.reload();
+}
+
 function helpPage(){
   const items=[
-    ['🏠 Accueil','Vue d\'ensemble des 30 jours répartis en 4 semaines. Clique sur un jour débloqué pour l\'ouvrir, ou sur un jour verrouillé 🔒 pour passer le Gros Test de Saut de Niveau.'],
-    ['📖 Leçon du jour','Cours illustrés avec exemples de formules testables en 1 clic (▶ Tester), lecteur vocal intégré (🔊 Écouter), export PDF (📄 Télécharger en PDF) et QCM de 4 questions.'],
-    ['🧩 Exercices','4 exercices progressifs par jour vérifiés automatiquement par le moteur de formules Excel (FR et EN acceptés). La solution reste verrouillée jusqu\'à 3 essais échoués.'],
+    ['🏠 Accueil','Vue d\'ensemble des 30 jours en 4 semaines avec tes KPI de progression. Clique sur un jour 🔒 pour passer le Gros Test de Saut de Niveau.'],
+    ['📖 Leçon du jour','Cours illustrés avec un aperçu réel interactif d\'Excel (barre fx cliquable), exemples testables en 1 clic, lecteur vocal, export PDF et QCM exigeant.'],
+    ['🧩 Exercices','4 exercices progressifs par jour vérifiés automatiquement par le moteur Excel (FR/EN). La solution reste verrouillée jusqu\'à 3 essais échoués.'],
     ['🏆 Défi du jour','Un cas pratique à réaliser dans Excel + une formule vérifiée qui débloque un badge portant le titre exact de la leçon (+40 XP).'],
     ['📝 Éval hebdo','4 évaluations complètes en fin de semaine combinant QCM de synthèse et défis de formules (+150 XP).'],
-    ['📘 Carnet syntaxes','Liste exhaustive et filtrable de toutes les formules et raccourcis Excel dans l\'ordre d\'apprentissage (Jours 1 → 30).'],
-    ['🧮 Labo Excel','Mini-tableur interactif (A1:F10) multi-feuilles avec calcul de formules en direct et export CSV.'],
+    ['📘 Carnet syntaxes','Liste exhaustive, filtrable et copiable de toutes les formules et raccourcis Excel dans l\'ordre d\'apprentissage (Jours 1 → 30).'],
+    ['🧮 Labo Excel','Mini-tableur interactif (A1:F10) multi-feuilles avec barre de formule fx en direct et export CSV.'],
+    ['📊 Ma progression','Graphiques en ligne brisée de ta maîtrise, journal d\'erreurs et export/import JSON pour transférer ta progression entre navigateurs.'],
     ['🏅 Récompenses','Suivi de tes XP, rang (Curieux → Maître Excel), série quotidienne, bonus matin/soir et tes 51 badges (21 généraux + 30 défis de leçons).']
   ];
   $('#app').innerHTML=`
@@ -773,7 +1119,7 @@ function runSearch(q){
     });
   });
   (window.SYNTAXES||[]).forEach(s=>{
-    if((s.name+' '+s.code+' '+s.desc).toLowerCase().includes(q))hits.push({type:'Syntaxe',label:`Jour ${s.d} · ${s.name}`,sub:s.desc,act:`syntaxBook('${esc(s.cat)}')`});
+    if((s.name+' '+s.code+' '+s.desc).toLowerCase().includes(q))hits.push({type:'Syntaxe',label:`Jour ${s.d} · ${s.name}`,sub:s.desc,act:`go(5);setTimeout(()=>syntaxBook('${esc(s.cat)}'),0)`});
   });
   $('#app').innerHTML=`
     <h1>🔍 Résultats pour « ${esc(q)} » (${hits.length})</h1>
@@ -791,22 +1137,47 @@ function showWelcome(){
   if(sessionStorage.getItem(WEL_KEY))return;
   const done=Object.keys(S.completed).length;
   const lvl=done>=22?'Niveau Avancé':done>=8?'Niveau Intermédiaire':'Niveau Débutant';
-  const ov=document.createElement('div');
-  ov.className='welcome-overlay';
-  ov.innerHTML=`
-    <div class="welcome-modal">
-      <div class="tag">PLATEFORME D'APPRENTISSAGE EXCEL</div>
-      <h1>📊 Bienvenue dans XL.30 — ${lvl}</h1>
-      <p class="muted">30 jours pour passer des bases d'Excel aux tableaux croisés dynamiques, tableaux de bord interactifs et macros, avec vérification automatique de tes formules.</p>
-      <div class="credits-box" style="margin:14px 0;text-align:left">
-        <b>Direction du projet &amp; Ingénierie pédagogique :</b> Daniel M. (conception du programme et directives pédagogiques), assisté par <b>Gemini</b> (Google), <b>Claude</b> (Anthropic) et <b>ChatGPT</b> (OpenAI).<br>
-        <b>Tous droits réservés.</b>
+  const greeting=S.name?`Bon retour, ${esc(S.name)} !`:'Bienvenue dans XL.30 !';
+  $('#welcomeRoot').innerHTML=`
+    <div class="welcome-overlay">
+      <div class="welcome-modal">
+        <div class="tag">📊 XL.30 · ${lvl.toUpperCase()}</div>
+        <h1 style="margin-top:10px">${greeting}</h1>
+        <p class="muted">30 jours pour maîtriser Excel : aperçus Excel interactifs dans chaque leçon, QCM exigeants, exercices vérifiés en direct et défis quotidiens.</p>
+        <div class="credits-box" style="margin:14px 0;text-align:left">
+          <b>Direction du projet &amp; Ingénierie pédagogique :</b> Daniel M. (conception du programme et directives pédagogiques), assisté par <b>Gemini</b> (Google), <b>Claude</b> (Anthropic) et <b>ChatGPT</b> (OpenAI).<br>
+          <b>Tous droits réservés.</b>
+        </div>
+        <button class="btn primary" style="width:100%;justify-content:center;padding:12px" onclick="askNameStep()">Continuer →</button>
       </div>
-      <button class="btn primary" style="width:100%;justify-content:center;padding:12px" id="wel-go">Continuer →</button>
     </div>
   `;
-  document.body.appendChild(ov);
-  $('#wel-go').onclick=()=>{sessionStorage.setItem(WEL_KEY,'1');ov.remove()};
+}
+
+function askNameStep(){
+  $('#welcomeRoot').innerHTML=`
+    <div class="welcome-overlay">
+      <div class="welcome-modal">
+        <div class="tag">IDENTIFICATION DE L'APPRENANT</div>
+        <h1 style="margin-top:10px">Comment t'appelles-tu ?</h1>
+        <p class="muted">Ton nom personnalise ton espace de progression, tes défis et tes réussites.</p>
+        <div class="field">
+          <label for="wName">Prénom ou nom de l'apprenant</label>
+          <input id="wName" type="text" maxlength="40" placeholder="Entre ton prénom..." value="${esc(S.name||'')}" onkeydown="if(event.key==='Enter')dismissWelcome()">
+        </div>
+        <button class="btn primary" style="width:100%;justify-content:center;padding:12px" onclick="dismissWelcome()">Commencer ma séance →</button>
+      </div>
+    </div>
+  `;
+  const inp=$('#wName');if(inp)inp.focus();
+}
+
+function dismissWelcome(){
+  const inp=$('#wName');
+  if(inp){S.name=inp.value.trim()||'Apprenant';save();}
+  sessionStorage.setItem(WEL_KEY,'1');
+  $('#welcomeRoot').innerHTML='';
+  if(S.tab===0)home();
 }
 </script>
 <script src="game.js"></script>
